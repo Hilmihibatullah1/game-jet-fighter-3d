@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jet Fighter Mobile 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#03152c;color:white;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block}
+#hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.stat{background:#041b36dd;border:1px solid #19caff;padding:8px 13px;border-radius:10px;font-size:12px;box-shadow:0 0 12px #00bfff55}
+.stat b{display:block;font-size:20px;color:#4deaff}
+#overlay{position:absolute;inset:0;background:#03152ce9;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
+#overlay h1{color:#43eaff;font-size:clamp(30px,7vw,65px);text-shadow:0 0 20px #00bfff}
+#overlay p{line-height:1.8;margin:15px 0;font-size:14px}
+#start{padding:15px 38px;border:0;border-radius:30px;background:linear-gradient(90deg,#008cff,#00eaff);color:#00152b;font-size:18px;font-weight:bold}
+#controls{position:absolute;bottom:20px;left:0;right:0;display:none;align-items:flex-end;justify-content:space-between;padding:0 22px;pointer-events:none}
+#joystick{width:125px;height:125px;border-radius:50%;border:2px solid #62ddff99;background:#092b4d99;position:relative;pointer-events:auto;box-shadow:0 0 20px #00aaff44}
+#knob{width:53px;height:53px;border-radius:50%;background:linear-gradient(145deg,#7cf3ff,#007dff);border:2px solid white;position:absolute;left:34px;top:34px;box-shadow:0 0 15px #00dfff}
+#fire{pointer-events:auto;width:100px;height:100px;border-radius:50%;border:3px solid #ffaaaa;color:white;font-size:17px;font-weight:bold;background:radial-gradient(circle,#ff5555,#9b0715);box-shadow:0 0 25px #ff2525aa}
+#fire:active{transform:scale(.92);background:#ff2222}
+#hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:10px;color:#bceaff;pointer-events:none}
+#pause{position:absolute;right:14px;top:75px;padding:9px 13px;border-radius:9px;background:#092e50;border:1px solid #38dfff;color:white;display:none}
+@media(orientation:portrait){#overlay:after{content:"Untuk pengalaman terbaik, putar HP ke posisi LANDSCAPE ↻";position:absolute;bottom:15px;color:#8cecff;font-size:12px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="stat">SCORE<b id="score">0</b></div>
+ <div class="stat">LEVEL<b id="level">1</b></div>
+ <div class="stat">NYAWA<b id="hp">100</b></div>
+ <div class="stat">MUSUH<b id="kills">0</b></div>
+</div>
+<button id="pause">Ⅱ PAUSE</button>
+<div id="controls">
+ <div id="joystick"><div id="knob"></div></div>
+ <button id="fire">🔥<br>TEMBAK</button>
+</div>
+<div id="hint">JOYSTICK = GERAK | TAHAN TEMBAK = FIRE</div>
+<div id="overlay">
+ <h1>✈ JET FIGHTER</h1>
+ <p><b>3D AIR COMBAT MOBILE</b><br>Hancurkan pesawat musuh dan selamatkan wilayah udara!<br>🕹️ Gunakan joystick untuk bergerak<br>🔥 Tekan dan tahan tombol TEMBAK<br>💥 Kalahkan musuh untuk mendapatkan skor</p>
+ <button id="start">MULAI PERMAINAN</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x54a9db);
+scene.fog=new THREE.Fog(0x54a9db,45,125);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,200);
+camera.position.set(0,5,12);camera.lookAt(0,0,-8);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd8f3ff,0x263c61,2.1));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-8,15,10);scene.add(sun);
+
+const blue=new THREE.MeshStandardMaterial({color:0x087dce,metalness:.8,roughness:.23});
+const red=new THREE.MeshStandardMaterial({color:0xd82c3c,metalness:.7,roughness:.28});
+const black=new THREE.MeshStandardMaterial({color:0x162a43,metalness:.7,roughness:.3});
+const glass=new THREE.MeshStandardMaterial({color:0x42dfff,metalness:.8,roughness:.12,emissive:0x005577});
+
+function makePlane(enemy=false){
+ const g=new THREE.Group(),body=enemy?red:blue;
+ function part(geo,mat,x,y,z){
+  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m;
+ }
+ let fuselage=part(new THREE.CylinderGeometry(.24,.42,3.8,12),body,0,0,0);fuselage.rotation.x=Math.PI/2;
+ let nose=part(new THREE.ConeGeometry(.25,1.4,12),body,0,0,-2.5);nose.rotation.x=-Math.PI/2;
+ part(new THREE.BoxGeometry(5,.12,1.3),body,0,0,0);
+ part(new THREE.BoxGeometry(1.7,.12,.7),body,0,0,1.65);
+ part(new THREE.BoxGeometry(.13,.8,.8),black,0,.4,1.5);
+ let cockpit=part(new THREE.SphereGeometry(.37,14,10),glass,0,.25,-.55);cockpit.scale.set(1,.65,2);
+ for(const x of [-.25,.25]){
+  const engine=part(new THREE.CylinderGeometry(.13,.2,.8,10),black,x,0,1.9);engine.rotation.x=Math.PI/2;
+  const flame=part(new THREE.ConeGeometry(.14,.7,10),new THREE.MeshBasicMaterial({color:0x00ddff}),x,0,2.5);flame.rotation.x=Math.PI/2;
+ }
+ return g;
+}
+const player=makePlane();player.position.set(0,0,5);scene.add(player);
+
+const starsGeo=new THREE.BufferGeometry(),positions=[];
+for(let i=0;i<500;i++)positions.push((Math.random()-.5)*100,(Math.random()-.5)*60,-Math.random()*120);
+starsGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+const stars=new THREE.Points(starsGeo,new THREE.PointsMaterial({color:0xffffff,size:.2}));scene.add(stars);
+
+const clouds=[];
+for(let i=0;i<25;i++){
+ const c=new THREE.Group();
+ for(let j=0;j<4;j++){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1,8,7),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.65}));
+  m.position.x=j*.9;m.scale.set(1.4,.5,.7);c.add(m);
+ }
+ c.position.set((Math.random()-.5)*50,(Math.random()-.5)*15-5,-Math.random()*100);scene.add(c);clouds.push(c);
+}
+
+let bullets=[],enemies=[],effects=[];
+let score=0,kills=0,hp=100,level=1;
+let running=false,paused=false,spawn=0,lastFire=0,fireHeld=false;
+let joy={x:0,y:0};
+const clock=new THREE.Clock();
+const $=id=>document.getElementById(id);
+function hud(){$('score').textContent=score;$('kills').textContent=kills;$('hp').textContent=hp;$('level').textContent=level;}
+function bullet(x,y,z,hostile=false){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),new THREE.MeshBasicMaterial({color:hostile?0xff3322:0x00ffff}));
+ m.position.set(x,y,z);scene.add(m);bullets.push({mesh:m,hostile});
+}
+function shoot(){
+ const now=performance.now();if(!running||paused||now-lastFire<180)return;lastFire=now;
+ bullet(player.position.x,player.position.y,player.position.z-2);
+}
+function enemy(){
+ const boss=level>=3&&Math.random()<.18,e=makePlane(true);e.scale.setScalar(boss?1.65:1);
+ e.position.set((Math.random()-.5)*17,(Math.random()-.5)*6,-48);scene.add(e);
+ enemies.push({mesh:e,boss,hp:boss?5:1,speed:boss?.13:.19+level*.025,phase:Math.random()*10,timer:Math.random()*100});
+}
+function explosion(pos){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(.4,12,10),new THREE.MeshBasicMaterial({color:0xff8b20,transparent:true}));
+ m.position.copy(pos);scene.add(m);effects.push({mesh:m,life:1});
+}
+function clearGame(){
+ bullets.forEach(b=>scene.remove(b.mesh));enemies.forEach(e=>scene.remove(e.mesh));effects.forEach(e=>scene.remove(e.mesh));
+ bullets=[];enemies=[];effects=[];
+}
+function startGame(){
+ clearGame();score=0;kills=0;hp=100;level=1;player.position.set(0,0,5);player.rotation.set(0,0,0);
+ joy={x:0,y:0};$('knob').style.transform='translate(0px,0px)';hud();running=true;paused=false;
+ $('overlay').style.display='none';$('controls').style.display='flex';$('pause').style.display='block';$('pause').textContent='Ⅱ PAUSE';clock.getDelta();
+}
+function endGame(){
+ running=false;$('controls').style.display='none';$('pause').style.display='none';
+ $('overlay').innerHTML=`<h1>MISSION FAILED</h1><p>PERMAINAN SELESAI<br>SCORE: ${score}<br>MUSUH DIKALAHKAN: ${kills}<br>LEVEL: ${level}</p><button id="again">MAIN LAGI</button>`;
+ $('overlay').style.display='flex';$('again').onclick=startGame;
+}
+function pauseGame(){if(!running)return;paused=!paused;$('pause').textContent=paused?'▶ LANJUT':'Ⅱ PAUSE';}
+
+const base=$('joystick'),knob=$('knob');let activePointer=null;
+base.addEventListener('pointerdown',e=>{activePointer=e.pointerId;base.setPointerCapture(e.pointerId);updateJoy(e);});
+base.addEventListener('pointermove',e=>{if(e.pointerId===activePointer)updateJoy(e);});
+function updateJoy(e){
+ const r=base.getBoundingClientRect();let x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2),max=43,len=Math.hypot(x,y);
+ if(len>max){x=x/len*max;y=y/len*max;}joy.x=x/max;joy.y=-y/max;knob.style.transform=`translate(${x}px,${y}px)`;
+}
+function resetJoy(e){if(e.pointerId!==activePointer)return;activePointer=null;joy={x:0,y:0};knob.style.transform='translate(0px,0px)';}
+base.addEventListener('pointerup',resetJoy);base.addEventListener('pointercancel',resetJoy);
+const fire=$('fire');
+fire.addEventListener('pointerdown',e=>{e.preventDefault();fireHeld=true;shoot();});
+function releaseFire(){fireHeld=false;}
+fire.addEventListener('pointerup',releaseFire);fire.addEventListener('pointercancel',releaseFire);fire.addEventListener('lostpointercapture',releaseFire);
+$('start').onclick=startGame;$('pause').onclick=pauseGame;
+function hit(a,b,range){return a.distanceTo(b)<range;}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const delta=Math.min(clock.getDelta(),.04);
+ clouds.forEach(c=>{c.position.z+=delta*2;if(c.position.z>15)c.position.z=-100;});
+ stars.rotation.z+=delta*.008;
+ if(running&&!paused){
+  player.position.x=THREE.MathUtils.clamp(player.position.x+joy.x*delta*9,-9,9);
+  player.position.y=THREE.MathUtils.clamp(player.position.y+joy.y*delta*7,-5,5);
+  player.rotation.z=THREE.MathUtils.lerp(player.rotation.z,-joy.x*.5,.12);
+  player.rotation.x=THREE.MathUtils.lerp(player.rotation.x,joy.y*.2,.12);
+  camera.position.x=THREE.MathUtils.lerp(camera.position.x,player.position.x*.22,.05);
+  if(fireHeld)shoot();
+  spawn+=delta;if(spawn>Math.max(1.0,2.4-level*.12)){enemy();spawn=0;}
+  for(let i=bullets.length-1;i>=0;i--){
+   const b=bullets[i];b.mesh.position.z+=b.hostile?delta*25:-delta*65;
+   if(b.mesh.position.z>12||b.mesh.position.z<-60){scene.remove(b.mesh);bullets.splice(i,1);}
+  }
+  for(let i=enemies.length-1;i>=0;i--){
+   const e=enemies[i],m=e.mesh;m.position.z+=e.speed*delta*10;e.phase+=delta*2;m.position.x+=Math.sin(e.phase)*delta*1.3;
+   e.timer+=delta;if(e.timer>1.8){bullet(m.position.x,m.position.y,m.position.z+1,true);e.timer=0;}
+   if(hit(m.position,player.position,1.8)){
+    explosion(m.position);scene.remove(m);enemies.splice(i,1);hp-=20;hud();if(hp<=0)endGame();continue;
+   }
+   let destroyed=false;
+   for(let j=bullets.length-1;j>=0;j--){
+    const b=bullets[j];if(b.hostile)continue;
+    if(hit(b.mesh.position,m.position,e.boss?2.5:1.5)){
+     scene.remove(b.mesh);bullets.splice(j,1);e.hp--;
+     if(e.hp<=0){explosion(m.position);scene.remove(m);enemies.splice(i,1);score+=e.boss?500:100;kills++;level=1+Math.floor(score/1000);hud();destroyed=true;break;}
+    }
+   }
+   if(destroyed)continue;
+   if(m.position.z>12){scene.remove(m);enemies.splice(i,1);hp-=10;hud();if(hp<=0)endGame();}
+  }
+  for(let i=bullets.length-1;i>=0;i--){
+   const b=bullets[i];if(!b.hostile)continue;
+   if(hit(b.mesh.position,player.position,1.2)){
+    explosion(player.position);scene.remove(b.mesh);bullets.splice(i,1);hp-=10;hud();if(hp<=0)endGame();
+   }
+  }
+  for(let i=effects.length-1;i>=0;i--){
+   const e=effects[i];e.life-=delta*1.7;e.mesh.scale.multiplyScalar(1.04);e.mesh.material.opacity=Math.max(0,e.life);
+   if(e.life<=0){scene.remove(e.mesh);effects.splice(i,1);}
+  }
+ }
+ renderer.render(scene,camera);
+}
+animate();
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
